@@ -7,22 +7,26 @@ Future<void> main() async {
   final root = File.fromUri(Platform.script).parent.parent;
   final android = Directory.fromUri(root.uri.resolve('android/'));
   if (android.existsSync()) {
-    stdout.writeln('Android host already exists.');
+    await installLauncherIcon(root, android);
+    stdout.writeln('Android host already exists. Launcher icon updated.');
     return;
   }
   final staging = await Directory.systemTemp.createTemp('t41_flutter_');
   final target = Directory.fromUri(staging.uri.resolve('smart_home_t41/'));
   try {
-    final result = await Process.run('flutter', [
-      'create',
-      '--platforms=android',
-      '--org',
-      'dev.t41',
-      '--project-name',
-      'smart_home_t41',
-      '--no-pub',
-      target.path,
-    ], runInShell: Platform.isWindows);
+    final result = await Process.run(
+        'flutter',
+        [
+          'create',
+          '--platforms=android',
+          '--org',
+          'dev.t41',
+          '--project-name',
+          'smart_home_t41',
+          '--no-pub',
+          target.path,
+        ],
+        runInShell: Platform.isWindows);
     if (result.exitCode != 0) {
       stderr.write(result.stdout);
       stderr.write(result.stderr);
@@ -63,6 +67,7 @@ Future<void> main() async {
             'android:label="Умный дом"',
           ),
     );
+    await installLauncherIcon(root, generated);
     final local = Directory.fromUri(root.uri.resolve('android.bootstrap/'));
     await local.create();
     try {
@@ -83,5 +88,18 @@ Future<void> main() async {
     }
   } finally {
     await staging.delete(recursive: true);
+  }
+}
+
+Future<void> installLauncherIcon(Directory root, Directory android) async {
+  final resources =
+      Directory.fromUri(root.uri.resolve('tool/android_resources/'));
+  await for (final entity in resources.list(recursive: true)) {
+    if (entity is! File) continue;
+    final relative = entity.uri.path.substring(resources.uri.path.length);
+    final target =
+        File.fromUri(android.uri.resolve('app/src/main/res/$relative'));
+    await target.parent.create(recursive: true);
+    await entity.copy(target.path);
   }
 }
