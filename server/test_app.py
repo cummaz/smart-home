@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
@@ -9,6 +11,21 @@ from relay import DEVICE, Relay, TOPIC
 
 
 class RelayApiTest(unittest.TestCase):
+    def test_registration_survives_restart_and_requires_presence(self):
+        body = {"id": "hall-light", "name": "  Свет в прихожей  "}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "devices.json"
+            with TestClient(create_app(publisher=lambda command: True, registry_path=path)) as client:
+                created = client.post("/devices", json=body)
+                self.assertEqual(created.status_code, 201)
+                self.assertEqual(created.json()["name"], "Свет в прихожей")
+                self.assertFalse(created.json()["online"])
+                self.assertEqual(client.post("/devices", json=body).status_code, 409)
+                self.assertEqual(client.post("/devices", json={**body, "id": "a/+"}).status_code, 422)
+                self.assertEqual(client.post("/devices/hall-light/commands", json={"state": True}).status_code, 503)
+            with TestClient(create_app(publisher=lambda command: True, registry_path=path)) as client:
+                self.assertEqual([device["id"] for device in client.get("/devices").json()], [DEVICE, "hall-light"])
+
     def setUp(self):
         self.time = 0
         self.relay = Relay(lambda: self.time)

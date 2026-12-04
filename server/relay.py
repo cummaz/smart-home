@@ -35,9 +35,11 @@ class Busy(Exception):
 
 
 class Relay:
-    def __init__(self, clock=monotonic):
+    def __init__(self, clock=monotonic, *, device_id=DEVICE, name="Свет в комнате"):
         self.lock = RLock()
         self.clock = clock
+        self.id = device_id
+        self.name = name
         self.last_seen = None
         self.state = False
         self.boot_id = None
@@ -63,7 +65,7 @@ class Relay:
     def _finish(self, command, status):
         command.status = status
         self.pending_id = None
-        logger.info("device=%s command=%s status=%s", DEVICE, command.id, status)
+        logger.info("device=%s command=%s status=%s", self.id, command.id, status)
 
     def tick(self):
         with self.lock:
@@ -75,7 +77,7 @@ class Relay:
     def device(self):
         with self.lock:
             self.tick()
-            return {"id": DEVICE, "name": "Свет в комнате", "online": self._online(),
+            return {"id": self.id, "name": self.name, "online": self._online(),
                     "state": self.state, "pending_command_id": self.pending_id}
 
     def submit(self, state, publish):
@@ -92,7 +94,7 @@ class Relay:
             self.pending_id = cmd.id
             if len(self.commands) > 1024:
                 del self.commands[next(iter(self.commands))]
-            logger.info("device=%s command=%s status=pending", DEVICE, cmd.id)
+            logger.info("device=%s command=%s status=pending", self.id, cmd.id)
             return cmd.summary()
 
     def command(self, command_id):

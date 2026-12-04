@@ -7,12 +7,14 @@ from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 
-from relay import DEVICE, TOPIC
+from relay import DEVICE
 
 DELAYS = {"normal": 0.1, "slow": 3.0, "late": 6.0, "silent": 0, "wrong_id": 0.1}
 
 
 def main():
+    device_id = os.getenv("SIM_DEVICE_ID", DEVICE)
+    topic = f"home/{device_id}"
     mode = os.getenv("SIM_MODE", "normal")
     if mode not in DELAYS:
         raise SystemExit(f"Unknown SIM_MODE: {mode}")
@@ -23,7 +25,7 @@ def main():
 
     def on_connect(client, userdata, flags, reason, properties):
         if not reason.is_failure:
-            client.subscribe(f"{TOPIC}/command")
+            client.subscribe(f"{topic}/command")
 
     def on_message(client, userdata, msg):
         if msg.retain or len(msg.payload) > 2048:
@@ -32,7 +34,7 @@ def main():
             data = json.loads(msg.payload)
         except (ValueError, UnicodeError, RecursionError):
             return
-        if (isinstance(data, dict) and data.get("device_id") == DEVICE
+        if (isinstance(data, dict) and data.get("device_id") == device_id
                 and isinstance(data.get("command_id"), str) and type(data.get("state")) is bool):
             events.put(data)
 
@@ -64,10 +66,10 @@ def main():
                     report["state"] = state
                 else:
                     state = report["state"]
-                client.publish(f"{TOPIC}/report", json.dumps(report))
+                client.publish(f"{topic}/report", json.dumps(report))
             if subscribed and now >= next_heartbeat:
-                payload = {"device_id": DEVICE, "boot_id": boot_id, "state": state}
-                client.publish(f"{TOPIC}/presence", json.dumps(payload))
+                payload = {"device_id": device_id, "boot_id": boot_id, "state": state}
+                client.publish(f"{topic}/presence", json.dumps(payload))
                 next_heartbeat = now + 2
     finally:
         client.disconnect()

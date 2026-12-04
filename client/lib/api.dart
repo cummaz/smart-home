@@ -11,12 +11,12 @@ class Device {
   final String? pendingId;
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
-    json['id'] as String,
-    json['name'] as String,
-    json['online'] as bool,
-    json['state'] as bool,
-    json['pending_command_id'] as String?,
-  );
+        json['id'] as String,
+        json['name'] as String,
+        json['online'] as bool,
+        json['state'] as bool,
+        json['pending_command_id'] as String?,
+      );
 }
 
 class Command {
@@ -29,6 +29,7 @@ class Command {
 
 abstract interface class HomeApi {
   Future<List<Device>> devices();
+  Future<void> registerDevice(String id, String name);
   Future<Command> send(String device, bool state);
   Future<Command> command(String id);
 }
@@ -84,9 +85,15 @@ class HttpHomeApi implements HomeApi {
           .toList();
 
   @override
+  Future<void> registerDevice(String id, String name) async {
+    await _request('POST', ['devices'], {'id': id, 'name': name});
+  }
+
+  @override
   Future<Command> send(String device, bool state) async => Command.fromJson(
-    await _request('POST', ['devices', device, 'commands'], {'state': state}),
-  );
+        await _request(
+            'POST', ['devices', device, 'commands'], {'state': state}),
+      );
 
   @override
   Future<Command> command(String id) async =>

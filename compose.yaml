@@ -14,6 +14,9 @@ services:
     environment:
       MQTT_HOST: broker
       MQTT_PORT: "1883"
+      DEVICE_REGISTRY_PATH: /data/device-registry.json
+    volumes:
+      - devices:/data
     ports:
       - "${SMART_HOME_BIND_IP:-127.0.0.1}:8000:8000"
     depends_on:
@@ -35,3 +38,18 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  simulator-extra:
+    profiles: ["extra-relay"]
+    build: ./server
+    command: ["python", "simulator.py"]
+    environment:
+      MQTT_HOST: broker
+      MQTT_PORT: "1883"
+      SIM_DEVICE_ID: hall-light
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  devices:
