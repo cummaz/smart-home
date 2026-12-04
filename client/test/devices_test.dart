@@ -12,8 +12,8 @@ class FakeHome implements HomeApi {
   int sent = 0;
   @override
   Future<List<Device>> devices() async => [
-    Device('light', 'Свет в комнате', online, state, null),
-  ];
+        Device('light', 'Свет в комнате', online, state, null),
+      ];
   @override
   Future<Command> send(String device, bool state) async {
     sent++;
@@ -25,6 +25,33 @@ class FakeHome implements HomeApi {
 }
 
 void main() {
+  testWidgets('node settings validate and return the LAN address',
+      (tester) async {
+    Uri? selected;
+    await tester.pumpWidget(HomeApp(
+      api: FakeHome(),
+      configure: (context) async {
+        selected = await showDialog<Uri>(
+          context: context,
+          builder: (_) =>
+              AddressDialog(address: Uri.parse('http://10.0.2.2:8000')),
+        );
+      },
+    ));
+    await tester.tap(find.byTooltip('Адрес домашнего узла'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '192.168.1.42');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Введите полный адрес HTTP или HTTPS'), findsOneWidget);
+    await tester.enterText(
+        find.byType(TextFormField), 'http://192.168.1.42:8000');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(selected, Uri.parse('http://192.168.1.42:8000'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final status in ['succeeded', 'timed_out']) {
     testWidgets('confirmed state and command outcome: $status', (tester) async {
       final api = FakeHome();

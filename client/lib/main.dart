@@ -3,32 +3,158 @@ import 'dart:async';
 // Keep the SDK Material API until the client migrates to material_ui.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   const address = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8000',
   );
-  runApp(HomeApp(api: HttpHomeApi(Uri.parse(address))));
+  final preferences = SharedPreferencesAsync();
+  final saved = await preferences.getString('api_base_url');
+  runApp(ConfiguredHome(
+    initialAddress: parseApiAddress(saved ?? '') ?? Uri.parse(address),
+    preferences: preferences,
+  ));
+}
+
+Uri? parseApiAddress(String value) {
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null ||
+      !const ['http', 'https'].contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.port < 1 ||
+      uri.port > 65535) {
+    return null;
+  }
+  return uri;
+}
+
+class ConfiguredHome extends StatefulWidget {
+  const ConfiguredHome({
+    super.key,
+    required this.initialAddress,
+    required this.preferences,
+  });
+
+  final Uri initialAddress;
+  final SharedPreferencesAsync preferences;
+
+  @override
+  State<ConfiguredHome> createState() => _ConfiguredHomeState();
+}
+
+class _ConfiguredHomeState extends State<ConfiguredHome> {
+  late HttpHomeApi api = HttpHomeApi(widget.initialAddress);
+
+  @override
+  void dispose() {
+    api.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => HomeApp(
+        api: api,
+        configure: (context) async {
+          final next = await showDialog<Uri>(
+            context: context,
+            builder: (_) => AddressDialog(address: api.baseUrl),
+          );
+          if (!mounted || next == null || next == api.baseUrl) return;
+          try {
+            await widget.preferences.setString('api_base_url', next.toString());
+          } catch (_) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Не удалось сохранить адрес')),
+              );
+            }
+            return;
+          }
+          if (!mounted) return;
+          final previous = api;
+          setState(() => api = HttpHomeApi(next));
+          previous.close();
+        },
+      );
+}
+
+class AddressDialog extends StatefulWidget {
+  const AddressDialog({super.key, required this.address});
+
+  final Uri address;
+
+  @override
+  State<AddressDialog> createState() => _AddressDialogState();
+}
+
+class _AddressDialogState extends State<AddressDialog> {
+  final form = GlobalKey<FormState>();
+  late final input = TextEditingController(text: widget.address.toString());
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Адрес домашнего узла'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            controller: input,
+            keyboardType: TextInputType.url,
+            decoration:
+                const InputDecoration(hintText: 'http://192.168.1.42:8000'),
+            validator: (value) => parseApiAddress(value ?? '') == null
+                ? 'Введите полный адрес HTTP или HTTPS'
+                : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, parseApiAddress(input.text));
+              }
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      );
 }
 
 class HomeApp extends StatelessWidget {
-  const HomeApp({super.key, required this.api});
+  const HomeApp({super.key, required this.api, this.configure});
   final HomeApi api;
+  final void Function(BuildContext)? configure;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Умный дом',
-    theme: ThemeData(colorSchemeSeed: const Color(0xff146558)),
-    home: DevicesScreen(api: api),
-  );
+        title: 'Умный дом',
+        theme: ThemeData(colorSchemeSeed: const Color(0xff146558)),
+        home:
+            DevicesScreen(key: ObjectKey(api), api: api, configure: configure),
+      );
 }
 
 class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({super.key, required this.api});
+  const DevicesScreen({super.key, required this.api, this.configure});
   final HomeApi api;
+  final void Function(BuildContext)? configure;
 
   @override
   State<DevicesScreen> createState() => _DevicesScreenState();
@@ -153,7 +279,17 @@ class _DevicesScreenState extends State<DevicesScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Умный дом')),
+      appBar: AppBar(
+        title: const Text('Умный дом'),
+        actions: [
+          if (widget.configure != null)
+            IconButton(
+              tooltip: 'Адрес домашнего узла',
+              onPressed: () => widget.configure!(context),
+              icon: const Icon(Icons.settings),
+            ),
+        ],
+      ),
       body: content,
     );
   }
@@ -178,9 +314,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
               Semantics(liveRegion: true, child: Text(message)),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: device.online && !waiting
-                  ? () => toggle(device)
-                  : null,
+              onPressed:
+                  device.online && !waiting ? () => toggle(device) : null,
               child: Text(device.state ? 'Выключить' : 'Включить'),
             ),
           ],

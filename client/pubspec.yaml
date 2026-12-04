@@ -1,12 +1,13 @@
 name: smart_home_t41
 description: Android client for the T41 smart-home project.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
+  shared_preferences: ^2.5.3
 dev_dependencies:
   flutter_driver:
     sdk: flutter
