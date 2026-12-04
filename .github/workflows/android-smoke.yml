@@ -31,6 +31,12 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
+          for delay in 30 60; do
+            if flutter build apk --debug; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
           flutter build apk --debug
 
       - name: Save Android APK
