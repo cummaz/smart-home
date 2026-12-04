@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// Keep the SDK Material API until the client migrates to material_ui.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'api.dart';

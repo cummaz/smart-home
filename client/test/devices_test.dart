@@ -1,3 +1,5 @@
+// Keep the SDK Material API until the client migrates to material_ui.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_t41/api.dart';
