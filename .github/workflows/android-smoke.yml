@@ -1,0 +1,80 @@
+name: Android smoke test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter 3.50.1
+        run: |
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+
+      - name: Check client and build distributable debug APK
+        working-directory: client
+        run: |
+          dart tool/bootstrap_android.dart
+          chmod +x android/gradlew
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --debug
+
+      - name: Save Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-home-android-debug
+          path: client/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+      - name: Start the local MQTT stack
+        run: docker compose up --wait --build -d
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -w /dev/kvm
+
+      - name: Exercise the Flutter app on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -accel on
+          script: bash scripts/android-smoke.sh
+
+      - name: Capture service logs
+        if: failure()
+        run: |
+          mkdir -p smoke-logs
+          docker compose ps -a > smoke-logs/containers.txt
+          docker compose logs --no-color > smoke-logs/compose.log
+
+      - name: Save failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-diagnostics
+          path: smoke-logs/
+          if-no-files-found: warn
+
+      - name: Stop the local stack
+        if: always()
+        run: docker compose down

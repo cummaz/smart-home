@@ -73,3 +73,29 @@ Invoke-RestMethod "$api/devices"
 ```
 
 Команда должна иметь статус `timed_out`, а фактическое состояние реле — `true`. Спецификация REST доступна на [локальной странице FastAPI](http://127.0.0.1:8000/docs). Для остановки стенда выполните `docker compose down`.
+
+## Запуск без Docker
+
+Для разработки на Windows сервис и симулятор также можно запустить отдельными процессами с локальным брокером aMQTT. Этот вариант проверен с Python 3.12. Из корня репозитория подготовьте временное окружение:
+
+```powershell
+python -m venv "$env:TEMP/smart-home-dev"
+& "$env:TEMP/smart-home-dev/Scripts/python.exe" -m pip install -r server/requirements.txt amqtt==0.12.2
+@'
+listeners:
+  default:
+    type: tcp
+    bind: 127.0.0.1:1883
+plugins:
+  amqtt.plugins.authentication.AnonymousAuthPlugin:
+    allow_anonymous: true
+'@ | Set-Content -Encoding ascii "$env:TEMP/smart-home-broker.yml"
+```
+
+Запустите три команды в трёх отдельных терминалах, каждый из корня репозитория:
+
+1. Брокер: `& "$env:TEMP/smart-home-dev/Scripts/amqtt.exe" -c "$env:TEMP/smart-home-broker.yml"`
+2. API: `& "$env:TEMP/smart-home-dev/Scripts/python.exe" -m uvicorn --app-dir server app:app --host 127.0.0.1 --port 8000`
+3. Реле: `& "$env:TEMP/smart-home-dev/Scripts/python.exe" server/simulator.py`
+
+Команды Flutter и адрес API те же. Для смены режима остановите только реле с помощью Ctrl+C, задайте `$env:SIM_MODE` в этом терминале и снова запустите третью команду. Для завершения работы остановите каждый процесс с помощью Ctrl+C.

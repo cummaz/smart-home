@@ -31,7 +31,9 @@ Future<void> main() async {
     }
     final generated = Directory.fromUri(target.uri.resolve('android/'));
     if (Platform.isWindows && root.path.codeUnits.any((unit) => unit > 127)) {
-      final properties = File.fromUri(generated.uri.resolve('gradle.properties'));
+      final properties = File.fromUri(
+        generated.uri.resolve('gradle.properties'),
+      );
       await properties.writeAsString(
         '\nandroid.overridePathCheck=true\n',
         mode: FileMode.append,
